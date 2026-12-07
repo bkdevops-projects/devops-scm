@@ -2,90 +2,85 @@ package com.tencent.devops.scm.provider.git.gitee
 
 import com.tencent.devops.scm.api.WebhookEnricher
 import com.tencent.devops.scm.api.enums.EventAction
-import com.tencent.devops.scm.api.pojo.PullRequest
+import com.tencent.devops.scm.api.enums.ScmEventType
+import com.tencent.devops.scm.api.pojo.Commit
 import com.tencent.devops.scm.api.pojo.repository.ScmProviderRepository
 import com.tencent.devops.scm.api.pojo.repository.git.GitScmProviderRepository
-import com.tencent.devops.scm.api.pojo.webhook.Webhook
-import com.tencent.devops.scm.api.pojo.webhook.git.GitPushHook
-import com.tencent.devops.scm.api.pojo.webhook.git.PullRequestHook
-import com.tencent.devops.scm.sdk.gitee.GiteeApi
+import com.tencent.devops.scm.api.pojo.webhook.WebhookDelta
+import com.tencent.devops.scm.api.pojo.webhook.WebhookDeltaRequest
 import com.tencent.devops.scm.sdk.gitee.GiteeApiFactory
 
 class GiteeWebhookEnricher(private val apiFactory: GiteeApiFactory) : WebhookEnricher {
 
-    private val eventActions = mutableMapOf<Class<out Webhook>, (GitScmProviderRepository, Webhook) -> Unit>()
-
-    init {
-        eventActions[PullRequestHook::class.java] = this::enrichPullRequestHook
-        eventActions[GitPushHook::class.java] = this::enrichPushHook
+    override fun fetchDelta(repository: ScmProviderRepository, request: WebhookDeltaRequest): WebhookDelta {
+        val repo = repository as GitScmProviderRepository
+        val delta = WebhookDelta()
+        when (request.systemEventType) {
+            ScmEventType.PULL_REQUEST -> fetchPullRequestDelta(repo, request, delta)
+            ScmEventType.PUSH -> fetchPushDelta(repo, request, delta)
+            else -> Unit
+        }
+        return delta
     }
 
-    private fun enrichPushHook(repository: GitScmProviderRepository, hook: Webhook) {
-        val gitPushHook = hook as GitPushHook
-        if (gitPushHook.action == EventAction.PUSH_FILE) {
+    override fun verifyAccess(repository: ScmProviderRepository, request: WebhookDeltaRequest) {
+        GiteeApiTemplate.execute(repository as GitScmProviderRepository, apiFactory) { repo, giteeApi ->
+            giteeApi.projectApi.getProject(repo.projectIdOrPath)
+            Unit
+        }
+    }
+
+    private fun fetchPushDelta(
+        repository: GitScmProviderRepository,
+        request: WebhookDeltaRequest,
+        delta: WebhookDelta
+    ) {
+        if (request.action == EventAction.PUSH_FILE) {
             GiteeApiTemplate.execute(repository, apiFactory) { _, giteeApi ->
                 val commitCompare = giteeApi.fileApi.commitCompare(
                     repository.projectIdOrPath,
-                    gitPushHook.before,
-                    gitPushHook.after,
+                    request.before,
+                    request.after,
                     false
                 )
-                gitPushHook.changes = GiteeObjectConverter.convertCompare(commitCompare)
+                delta.changes = GiteeObjectConverter.convertCompare(commitCompare)
             }
         }
     }
 
-    private fun enrichPullRequestHook(repository: GitScmProviderRepository, hook: Webhook) {
-        val pullRequestHook = hook as PullRequestHook
-        val pullRequest = pullRequestHook.pullRequest
+    private fun fetchPullRequestDelta(
+        repository: GitScmProviderRepository,
+        request: WebhookDeltaRequest,
+        delta: WebhookDelta
+    ) {
+        val pullRequestNumber = request.pullRequestNumber ?: return
         GiteeApiTemplate.execute(repository, apiFactory) { _, giteeApi ->
             // 填充文件变更列表
             val pullRequestDiffs = giteeApi.pullRequestApi.listChanges(
                 repository.projectIdOrPath,
-                pullRequest.number.toLong()
+                pullRequestNumber.toLong()
             )
-            pullRequestHook.changes = pullRequestDiffs.map { GiteeObjectConverter.convertChange(it) }
+            delta.changes = pullRequestDiffs.map { GiteeObjectConverter.convertChange(it) }
 
             // 填充最后提交信息
-            val requestHookCommit = pullRequestHook.commit
-            val commit = giteeApi.commitApi.getCommit(
+            request.commitSha?.let { sha ->
+                val commit = giteeApi.commitApi.getCommit(
+                    repository.projectIdOrPath,
+                    sha
+                )
+                delta.commit = Commit(
+                    sha = sha,
+                    message = commit.commit?.message ?: "",
+                    author = GiteeObjectConverter.convertSignature(commit.author)
+                )
+            }
+
+            giteeApi.pullRequestApi.getPullRequest(
                 repository.projectIdOrPath,
-                requestHookCommit.sha
-            )
-            requestHookCommit.message = commit.commit?.message ?: ""
-            requestHookCommit.author = GiteeObjectConverter.convertSignature(commit.author)
-
-            // 根据完整的MR/Review信息填充变量
-            pullRequestHook.extras.putAll(
-                fillPullRequestReviewVars(giteeApi, repository, pullRequest)
-            )
+                pullRequestNumber.toLong()
+            )?.let {
+                delta.pullRequest = GiteeObjectConverter.convertPullRequest(it)
+            }
         }
-    }
-
-    override fun enrich(repository: ScmProviderRepository, webhook: Webhook): Webhook {
-        eventActions[webhook.javaClass]?.invoke(repository as GitScmProviderRepository, webhook)
-        return webhook
-    }
-
-    private fun fillPullRequestReviewVars(
-        giteeApi: GiteeApi,
-        repository: GitScmProviderRepository,
-        pullRequest: PullRequest
-    ): Map<String, Any> {
-        return fillPullRequestVars(giteeApi, repository, pullRequest)
-    }
-
-    private fun fillPullRequestVars(
-        giteeApi: GiteeApi,
-        repository: GitScmProviderRepository,
-        pullRequest: PullRequest
-    ): Map<String, Any> {
-        return giteeApi.pullRequestApi.getPullRequest(
-            repository.projectIdOrPath,
-            pullRequest.number.toLong()
-        )?.let {
-            pullRequest.title = it.title ?: ""
-            GiteeObjectToMapConverter.convertPullRequest(it)
-        } ?: mapOf()
     }
 }

@@ -1,17 +1,5 @@
 package com.tencent.devops.scm.provider.git.tgit
 
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.BK_REPO_GIT_WEBHOOK_BRANCH
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.BK_REPO_GIT_WEBHOOK_PUSH_AFTER_COMMIT
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.BK_REPO_GIT_WEBHOOK_PUSH_BEFORE_COMMIT
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.BK_REPO_GIT_WEBHOOK_PUSH_PROJECT_ID
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.BK_REPO_GIT_WEBHOOK_PUSH_USERNAME
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_BEFORE_SHA
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_BEFORE_SHA_SHORT
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_COMMIT_MESSAGE
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_EVENT_URL
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_REF
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_REPO_URL
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_SHA_SHORT
 import com.tencent.devops.scm.api.pojo.HookRequest
 import com.tencent.devops.scm.api.pojo.webhook.git.CommitCommentHook
 import com.tencent.devops.scm.api.pojo.webhook.git.GitPushHook
@@ -45,7 +33,7 @@ class TGitWebhookParserTest {
         )
 
         val webhook = webhookParser.parse(request) as GitPushHook
-        assertPushOutputs(webhook)
+        assertPushFields(webhook)
 
         Assertions.assertEquals(
             "git@git.code.tencent.com:mingshewhe/webhook_test3.git",
@@ -78,54 +66,13 @@ class TGitWebhookParserTest {
         )
     }
 
-    private fun assertPushOutputs(webhook: GitPushHook) {
-        val outputs = webhook.outputs()
-        Assertions.assertEquals("mingshewhe", outputs[BK_REPO_GIT_WEBHOOK_PUSH_USERNAME])
-        Assertions.assertEquals(
-            "45a21e3370488d9e59215f64654ba96bbb5d1da9",
-            outputs[BK_REPO_GIT_WEBHOOK_PUSH_BEFORE_COMMIT]
-        )
-        Assertions.assertEquals(
-            "b8bb3fccda519efb57d2ffab7e7771983e8ef02f",
-            outputs[BK_REPO_GIT_WEBHOOK_PUSH_AFTER_COMMIT]
-        )
-        Assertions.assertEquals("master", outputs[BK_REPO_GIT_WEBHOOK_BRANCH])
-
-        Assertions.assertEquals("130762", outputs[BK_REPO_GIT_WEBHOOK_PUSH_PROJECT_ID].toString())
-        Assertions.assertEquals(
-            "https://git.code.tencent.com/mingshewhe/webhook_test3.git",
-            outputs[PIPELINE_GIT_REPO_URL]
-        )
-        Assertions.assertEquals(
-            "refs/heads/master",
-            outputs[PIPELINE_GIT_REF]
-        )
-        Assertions.assertEquals(
-            "45a21e3370488d9e59215f64654ba96bbb5d1da9",
-            outputs[PIPELINE_GIT_BEFORE_SHA]
-        )
-        Assertions.assertEquals(
-            "45a21e33",
-            outputs[PIPELINE_GIT_BEFORE_SHA_SHORT]
-        )
-        Assertions.assertEquals(
-            "https://git.code.tencent.com/mingshewhe/webhook_test3/" +
-                    "commit/b8bb3fccda519efb57d2ffab7e7771983e8ef02f",
-            outputs[PIPELINE_GIT_EVENT_URL]
-        )
-        Assertions.assertEquals(
-            "b8bb3fcc",
-            outputs[PIPELINE_GIT_SHA_SHORT]
-        )
-        Assertions.assertEquals(
-            "https://git.code.tencent.com/mingshewhe/webhook_test3/" +
-                    "commit/b8bb3fccda519efb57d2ffab7e7771983e8ef02f",
-            outputs[PIPELINE_GIT_EVENT_URL]
-        )
-        Assertions.assertEquals(
-            "提交测试2",
-            outputs[PIPELINE_GIT_COMMIT_MESSAGE]
-        )
+    private fun assertPushFields(webhook: GitPushHook) {
+        Assertions.assertEquals("mingshewhe", webhook.sender.username)
+        Assertions.assertEquals("45a21e3370488d9e59215f64654ba96bbb5d1da9", webhook.before)
+        Assertions.assertEquals("b8bb3fccda519efb57d2ffab7e7771983e8ef02f", webhook.after)
+        Assertions.assertEquals("master", webhook.ref)
+        Assertions.assertEquals("130762", webhook.repo.id.toString())
+        Assertions.assertEquals("https://git.code.tencent.com/mingshewhe/webhook_test3.git", webhook.repo.httpUrl)
     }
 
     @Test
@@ -173,7 +120,7 @@ class TGitWebhookParserTest {
             )
             println("========================================================================")
             val webhook = cls.java.cast(webhookParser.parse(request))
-            webhook.outputs().forEach { t, u ->
+            webhook.extras.forEach { t, u ->
                 println("${cls.java.simpleName}|$t=$u")
             }
         }

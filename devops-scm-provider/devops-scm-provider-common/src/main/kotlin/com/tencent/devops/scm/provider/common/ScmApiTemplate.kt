@@ -68,7 +68,7 @@ interface ScmApiTemplate<T, F, V : ScmProviderRepository, E : BaseScmApiExceptio
     private fun translateException(e: E): ScmApiException {
         return when (e.statusCode) {
             404 -> NotFoundScmApiException(e.message)
-            401, 403 -> UnAuthorizedScmApiException(e.message)
+            401, 403 -> UnAuthorizedScmApiException(e.message, e.statusCode)
             else -> ScmApiException(e.message, e.statusCode)
         }
     }

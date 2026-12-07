@@ -13,9 +13,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoField;
+import java.time.temporal.TemporalAccessor;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
@@ -96,13 +99,13 @@ public class ScmSdkJsonFactory {
                 DateTimeFormatter formatter = entry.getValue();
                 try {
                     if (pattern.contains(TIME_PATTERN)) {
-                        // 1. 解析字符串为 LocalDateTime（无时区信息）
-                        LocalDateTime localDateTime = LocalDateTime.parse(dateStr, formatter);
-
-                        // 2. 绑定指定时区
-                        ZonedDateTime zonedDateTime = localDateTime.atZone(zoneId);
-
-                        // 3. 转换为 Date 对象（Date 基于 UTC 时间戳，通过 Instant 转换）
+                        TemporalAccessor parsed = formatter.parse(dateStr);
+                        // 字符串带时区偏移时以偏移为准, 不能用指定时区覆盖
+                        if (parsed.isSupported(ChronoField.OFFSET_SECONDS)) {
+                            return Date.from(OffsetDateTime.from(parsed).toInstant());
+                        }
+                        // 无时区信息的时间绑定指定时区
+                        ZonedDateTime zonedDateTime = LocalDateTime.from(parsed).atZone(zoneId);
                         return Date.from(zonedDateTime.toInstant());
                     } else {
                         // 只有日期的格式，使用 LocalDate

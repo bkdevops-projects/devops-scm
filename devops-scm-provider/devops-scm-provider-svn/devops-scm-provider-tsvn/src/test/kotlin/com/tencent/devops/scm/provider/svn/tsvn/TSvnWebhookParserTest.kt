@@ -1,17 +1,9 @@
 package com.tencent.devops.scm.provider.svn.tsvn
 
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.BK_REPO_GIT_WEBHOOK_BRANCH
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.BK_REPO_GIT_WEBHOOK_PUSH_AFTER_COMMIT
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.BK_REPO_GIT_WEBHOOK_PUSH_BEFORE_COMMIT
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.BK_REPO_GIT_WEBHOOK_PUSH_PROJECT_ID
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.BK_REPO_GIT_WEBHOOK_PUSH_USERNAME
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_BEFORE_SHA
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_BEFORE_SHA_SHORT
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_COMMIT_MESSAGE
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_EVENT_URL
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_REF
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_REPO_URL
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_SHA_SHORT
 import com.tencent.devops.scm.api.pojo.HookRequest
 import com.tencent.devops.scm.api.pojo.webhook.git.CommitCommentHook
 import com.tencent.devops.scm.api.pojo.webhook.git.GitPushHook
@@ -49,7 +41,7 @@ class TSvnWebhookParserTest {
             )
             println("========================================================================")
             val webhook = cls.java.cast(webhookParser.parse(request))
-            webhook.outputs().forEach { t, u ->
+            webhook.extras.forEach { t, u ->
                 println("${cls.java.simpleName}|$t=$u")
             }
         }

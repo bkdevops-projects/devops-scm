@@ -19,6 +19,8 @@ include(":devops-scm-sdk:devops-scm-sdk-tgit")
 include(":devops-scm-sdk:devops-scm-sdk-gitlab")
 include(":devops-scm-sdk:devops-scm-sdk-tsvn")
 
+include(":devops-scm-webhook-spring-boot-starter")
+
 include(":devops-scm-spring-boot-starter")
 
 include(":devops-scm-test")

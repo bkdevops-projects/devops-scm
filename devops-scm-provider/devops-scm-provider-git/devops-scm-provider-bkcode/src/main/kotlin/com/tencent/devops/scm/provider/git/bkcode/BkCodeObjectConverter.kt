@@ -237,7 +237,10 @@ object BkCodeObjectConverter {
             labels = from.labels?.map { it.name },
             assignee = listOf(),
             description = description,
-            sha = from.headCommitId
+            sha = from.headCommitId,
+            sourceCommit = from.headCommitId,
+            targetCommit = from.baseCommitId,
+            reviewers = from.reviewers?.mapNotNull { reviewer -> reviewer.reviewer?.let { convertUser(it) } }
         )
     }
     /*========================================ref====================================================*/

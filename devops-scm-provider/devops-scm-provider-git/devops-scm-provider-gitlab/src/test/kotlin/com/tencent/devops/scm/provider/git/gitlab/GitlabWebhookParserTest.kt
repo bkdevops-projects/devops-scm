@@ -14,7 +14,9 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 
 class GitlabWebhookParserTest {
     private val parser = GitlabWebhookParser()
@@ -28,13 +30,11 @@ class GitlabWebhookParserTest {
         assertEquals(setOf("new.txt", "README.md"), pushed.changes.map { it.path }.toSet())
         assertTrue(pushed.changes.single { it.path == "new.txt" }.added)
         assertFalse(pushed.changes.single { it.path == "README.md" }.added)
-        assertEquals("push-file", pushed.outputs()["GIT_CI_ACTION"])
-        assertFalse(pushed.outputs().containsKey("BK_REPO_GIT_WEBHOOK_PUSH_ACTION_KIND"))
-        assertFalse(pushed.outputs().containsKey("BK_REPO_GIT_WEBHOOK_PUSH_OPERATION_KIND"))
-        assertFalse(pushed.outputs().containsKey("BK_CI_REPO_GIT_MANUAL_UNLOCK"))
+        assertFalse(pushed.extras.containsKey("BK_REPO_GIT_WEBHOOK_PUSH_ACTION_KIND"))
+        assertFalse(pushed.extras.containsKey("BK_REPO_GIT_WEBHOOK_PUSH_OPERATION_KIND"))
+        assertFalse(pushed.extras.containsKey("BK_CI_REPO_GIT_MANUAL_UNLOCK"))
         val created = parse("gitlab_branch_create_event.json", "Push Hook", GitPushHook::class.java)
         assertEquals(EventAction.NEW_BRANCH, created.action)
-        assertEquals("new-branch", created.outputs()["GIT_CI_ACTION"])
         val deleted = parse("gitlab_branch_delete_event.json", "Push Hook", GitPushHook::class.java)
         assertEquals(EventAction.DELETE, deleted.action)
         assertNull(deleted.commit)
@@ -52,8 +52,7 @@ class GitlabWebhookParserTest {
         assertTrue(hook.changes.single { it.path == ".ci/old.yml" }.deleted)
         assertEquals(".ci/old.yml", hook.changes.single { it.path == ".ci/old.yml" }.oldPath)
         assertEquals("second", hook.commit?.message)
-        assertEquals("second", hook.outputs()["BK_CI_HOOK_MESSAGE"])
-        assertEquals("new-branch", hook.outputs()["GIT_CI_ACTION"])
+        assertEquals("second", hook.extras["BK_CI_HOOK_MESSAGE"])
     }
 
     @Test
@@ -61,9 +60,9 @@ class GitlabWebhookParserTest {
         val created = parse("gitlab_tag_push_event.json", "Tag Push Hook", GitTagHook::class.java)
         assertEquals(EventAction.CREATE, created.action)
         assertEquals("TAG_PUSH", created.eventType)
-        assertEquals("Dev User", created.outputs()["GIT_CI_COMMIT_AUTHOR"])
-        assertEquals("Release 1.0.0", created.outputs()["GIT_CI_COMMIT_MESSAGE"])
-        assertEquals("0000000000000000000000000000000000000000", created.outputs()["GIT_CI_BEFORE_SHA"])
+        assertEquals("Dev User", created.extras["GIT_CI_COMMIT_AUTHOR"])
+        assertEquals("Release 1.0.0", created.extras["GIT_CI_COMMIT_MESSAGE"])
+        assertEquals("0000000000000000000000000000000000000000", created.extras["GIT_CI_BEFORE_SHA"])
         val deleted = parse("gitlab_tag_delete_event.json", "Tag Push Hook", GitTagHook::class.java)
         assertEquals(EventAction.DELETE, deleted.action)
         assertFalse(deleted.skipCi())
@@ -74,20 +73,20 @@ class GitlabWebhookParserTest {
         val opened = parse("gitlab_mr_open_event.json", "Merge Request Hook", PullRequestHook::class.java)
         assertEquals(EventAction.OPEN, opened.action)
         assertEquals("MERGE_REQUEST", opened.eventType)
-        val outputs = opened.outputs()
-        assertEquals(42L, outputs["BK_CI_HOOK_SOURCE_PROJECT_ID"])
-        assertEquals(42L, outputs["BK_CI_HOOK_TARGET_PROJECT_ID"])
-        assertEquals("feature/gitlab", outputs["BK_CI_HOOK_SOURCE_BRANCH"])
-        assertEquals("main", outputs["BK_CI_HOOK_TARGET_BRANCH"])
-        assertEquals(9001L, outputs["GIT_CI_MR_ID"])
-        assertEquals("dev", outputs["GIT_CI_MR_PROPOSER"])
+        val pullRequest = opened.pullRequest
+        assertEquals(42L, pullRequest.sourceRepo.id)
+        assertEquals(42L, pullRequest.targetRepo.id)
+        assertEquals("feature/gitlab", pullRequest.sourceRef.name)
+        assertEquals("main", pullRequest.targetRef.name)
+        assertEquals(9001L, pullRequest.id)
+        assertEquals("dev", pullRequest.author?.username)
+        assertEquals("open", opened.extras["BK_CI_REPO_GIT_WEBHOOK_MR_ACTION"])
         assertEquals(EventAction.PUSH_UPDATE, parse("gitlab_mr_update_event.json", "Merge Request Hook", PullRequestHook::class.java).action)
         assertEquals(EventAction.MERGE, parse("gitlab_mr_merge_event.json", "Merge Request Hook", PullRequestHook::class.java).action)
         val issue = assertInstanceOf(IssueHook::class.java, parseRaw("gitlab_issue_event.json", "Issue Hook"))
         assertEquals("ISSUES", issue.eventType)
         assertEquals(EventAction.OPEN, issue.action)
-        assertEquals("open", issue.outputs()["BK_CI_REPO_GIT_WEBHOOK_ISSUE_ACTION"])
-        assertEquals("dev", issue.outputs()["BK_CI_REPO_GIT_WEBHOOK_ISSUE_OWNER"])
+        assertEquals("dev", issue.extras["BK_CI_REPO_GIT_WEBHOOK_ISSUE_OWNER"])
         val mrNote = assertInstanceOf(
             PullRequestCommentHook::class.java,
             parseRaw("gitlab_mr_note_event.json", "Note Hook")
@@ -116,8 +115,8 @@ class GitlabWebhookParserTest {
         listOf("approved", "approval").forEach { action ->
             val hook = parseBody(mergeRequestBody(action), "Merge Request Hook") as PullRequestHook
             assertEquals(EventAction.EDIT, hook.action)
-            assertEquals("approved", hook.outputs()["BK_CI_REPO_GIT_WEBHOOK_MR_ACTION"])
-            assertEquals(action, hook.outputs()["GIT_CI_ACTION"])
+            assertEquals("approved", hook.extras["BK_CI_REPO_GIT_WEBHOOK_MR_ACTION"])
+            assertEquals(action, hook.extras["GIT_CI_ACTION"])
         }
         listOf("unapproved", "unapproval").forEach { action ->
             val hook = parseBody(mergeRequestBody(action), "Merge Request Hook") as PullRequestHook
@@ -159,7 +158,10 @@ class GitlabWebhookParserTest {
             ),
             "Merge Request Hook"
         ) as PullRequestHook
-        assertEquals(LocalDateTime.of(2026, 7, 13, 8, 10), hook.pullRequest.created)
+        assertEquals(
+            LocalDateTime.ofInstant(Instant.parse("2026-07-13T08:10:00Z"), ZoneId.systemDefault()),
+            hook.pullRequest.created
+        )
         assertNull(hook.pullRequest.updated)
     }
 

@@ -266,7 +266,9 @@ object TGitObjectConverter {
             baseCommit = from.baseCommit,
             labels = from.labels,
             assignee = assignees,
-            description = description
+            description = description,
+            sourceCommit = from.sourceCommit,
+            targetCommit = from.targetCommit
         )
     }
 

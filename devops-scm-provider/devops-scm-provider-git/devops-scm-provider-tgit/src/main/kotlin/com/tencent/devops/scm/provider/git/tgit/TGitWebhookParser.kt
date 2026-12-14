@@ -1,7 +1,6 @@
 package com.tencent.devops.scm.provider.git.tgit
 
 import com.tencent.devops.scm.api.WebhookParser
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.BK_HOOK_MR_ID
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.BK_REPO_GIT_MANUAL_UNLOCK
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.BK_REPO_GIT_WEBHOOK_ISSUE_STATE
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.BK_REPO_GIT_WEBHOOK_PUSH_ACTION_KIND
@@ -21,7 +20,6 @@ import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_BEFORE
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_BEFORE_SHA_SHORT
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_COMMIT_AUTHOR
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_COMMIT_MESSAGE
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_MR_URL
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_TAG_FROM
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_TAG_MESSAGE
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_START_WEBHOOK_USER_ID
@@ -52,7 +50,6 @@ import com.tencent.devops.scm.sdk.common.util.DateUtils
 import com.tencent.devops.scm.sdk.common.util.UrlConverter
 import com.tencent.devops.scm.sdk.tgit.enums.TGitNoteableType
 import com.tencent.devops.scm.sdk.tgit.enums.TGitPushOperationKind
-import com.tencent.devops.scm.sdk.tgit.enums.TGitReviewableType
 import com.tencent.devops.scm.sdk.tgit.pojo.webhook.TGitIssueEvent
 import com.tencent.devops.scm.sdk.tgit.pojo.webhook.TGitMergeRequestEvent
 import com.tencent.devops.scm.sdk.tgit.pojo.webhook.TGitNoteEvent
@@ -282,9 +279,7 @@ class TGitWebhookParser : WebhookParser {
             TGitNoteableType.REVIEW -> {
                 if (src.mergeRequest != null) {
                     val pullRequest = TGitObjectConverter.convertPullRequest(user, src.mergeRequest)
-                    extra.putAll(
-                        TGitObjectToMapConverter.convertMergeRequestEvent(repo, src.mergeRequest)
-                    )
+                    extra.putAll(TGitObjectToMapConverter.convertMergeRequestEvent(src.mergeRequest))
                     PullRequestCommentHook(
                         eventType = TGitEventType.NOTE.name,
                         pullRequest = pullRequest,
@@ -515,12 +510,6 @@ class TGitWebhookParser : WebhookParser {
             params[BK_REPO_GIT_WEBHOOK_REVIEW_APPROVING_REVIEWERS] = approvingReviewers.joinToString(",")
             params[BK_REPO_GIT_WEBHOOK_REVIEW_APPROVED_REVIEWERS] = approvedReviewers.joinToString(",")
             params[PIPELINE_START_WEBHOOK_USER_ID] = src.author?.username ?: ""
-            when(src.reviewableType) {
-                TGitReviewableType.MERGE_REQUEST.toValue() -> {
-                    params[BK_HOOK_MR_ID] = src.reviewableId
-                    params[PIPELINE_GIT_MR_URL] = "${src.repository.homepage ?: ""}/merge_requests/${src.iid}"
-                }
-            }
             return params
         }
 

@@ -266,7 +266,7 @@ class BkCodeWebhookParser : WebhookParser {
 
         val sender = getSender(src)
         val comment = BkCodeObjectConverter.convertComment(src.comment, BkCodeNoteableType.ISSUE)
-        val extra = BkCodeObjectToMapConverter.convertNoteEvent(src)
+        val extra = BkCodeObjectToMapConverter.convertNoteEvent()
         return when {
             src.issue != null -> {
                 val issue = BkCodeObjectConverter.convertIssue(src.issue)
@@ -283,9 +283,6 @@ class BkCodeWebhookParser : WebhookParser {
 
             src.mergeRequest != null -> {
                 val pullRequest = BkCodeObjectConverter.convertPullRequest(sender, src.mergeRequest)
-                extra.putAll(
-                    BkCodeObjectToMapConverter.convertMergeRequestEvent(repo, src.mergeRequest)
-                )
                 PullRequestCommentHook(
                     eventType = NOTE.name,
                     pullRequest = pullRequest,

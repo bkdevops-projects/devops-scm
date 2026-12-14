@@ -12,6 +12,7 @@ enum class ScmEventType(val value: String) {
     TAG("tag"),
     PULL_REQUEST_REVIEW("pull_request_review"),
     POST_COMMIT("post_commit"),
+    COMMIT_COMMENT("commit_comment"),
     NOTE("comment"); // 评论事件
 
     companion object {

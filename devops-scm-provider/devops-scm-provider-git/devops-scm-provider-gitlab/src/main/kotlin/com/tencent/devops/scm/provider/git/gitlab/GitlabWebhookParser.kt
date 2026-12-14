@@ -3,7 +3,6 @@ package com.tencent.devops.scm.provider.git.gitlab
 import com.tencent.devops.scm.api.WebhookParser
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.BK_REPO_GIT_WEBHOOK_ISSUE_OWNER
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.BK_REPO_GIT_WEBHOOK_PUSH_TOTAL_COMMIT
-import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_ACTION
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_BEFORE_SHA
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_BEFORE_SHA_SHORT
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_COMMIT_AUTHOR
@@ -45,6 +44,7 @@ import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
@@ -202,9 +202,7 @@ class GitlabWebhookParser : WebhookParser {
             sender = sender,
             commit = lastCommit,
             changes = emptyList(),
-            extras = GitlabObjectToMapConverter.convertPullRequest(pr, filterAction, sender).apply {
-                this[PIPELINE_GIT_ACTION] = actionName
-            }
+            extras = GitlabObjectToMapConverter.convertPullRequest(filterAction, actionName)
         )
     }
 
@@ -249,7 +247,7 @@ class GitlabWebhookParser : WebhookParser {
             updated = time(attr.updatedAt),
             type = attr.noteableType.orEmpty()
         )
-        val extras = GitlabObjectToMapConverter.convertNote(attr.createdAt, attr.updatedAt)
+        val extras = GitlabObjectToMapConverter.convertNote()
         return when (attr.noteableType) {
             "MergeRequest" -> src.mergeRequest?.let { mergeRequest ->
                 PullRequestCommentHook(
@@ -418,10 +416,14 @@ class GitlabWebhookParser : WebhookParser {
 
     private fun time(value: String?): LocalDateTime? {
         if (value.isNullOrBlank()) return null
-        return runCatching { LocalDateTime.ofInstant(Instant.parse(value), ZoneOffset.UTC) }
-            .recoverCatching { OffsetDateTime.parse(value).withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime() }
-            .recoverCatching { LocalDateTime.parse(value, DateTimeFormatter.ISO_LOCAL_DATE_TIME) }
-            .recoverCatching { LocalDateTime.parse(value, UTC_TIME_FORMATTER) }
+        // 无时区信息的时间按UTC处理, 统一转换为系统默认时区, 与DateUtils.convertDateToLocalDateTime保持一致
+        return runCatching { Instant.parse(value) }
+            .recoverCatching { OffsetDateTime.parse(value).toInstant() }
+            .recoverCatching {
+                LocalDateTime.parse(value, DateTimeFormatter.ISO_LOCAL_DATE_TIME).toInstant(ZoneOffset.UTC)
+            }
+            .recoverCatching { LocalDateTime.parse(value, UTC_TIME_FORMATTER).toInstant(ZoneOffset.UTC) }
+            .map { LocalDateTime.ofInstant(it, ZoneId.systemDefault()) }
             .getOrNull()
     }
 
@@ -435,7 +437,7 @@ class GitlabWebhookParser : WebhookParser {
 
     companion object {
         private val UTC_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss 'UTC'")
-        private val EPOCH = LocalDateTime.ofEpochSecond(0, 0, ZoneOffset.UTC)
+        private val EPOCH = LocalDateTime.ofInstant(Instant.EPOCH, ZoneId.systemDefault())
         private const val ZERO_SHA = "0000000000000000000000000000000000000000"
         private const val EVENT_HEADER = "X-Gitlab-Event"
         private const val TOKEN_HEADER = "X-Gitlab-Token"

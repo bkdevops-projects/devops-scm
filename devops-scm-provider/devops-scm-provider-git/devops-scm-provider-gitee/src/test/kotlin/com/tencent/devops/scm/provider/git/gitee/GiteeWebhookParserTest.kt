@@ -56,7 +56,7 @@ class GiteeWebhookParserTest : AbstractGiteeServiceTest() {
         )
 
         val webhook = webhookParser.parse(request) as GitPushHook
-        webhook.outputs().forEach { t, u ->
+        webhook.extras.forEach { t, u ->
             println("${GitPushHook::class.simpleName}|$t=$u")
         }
     }

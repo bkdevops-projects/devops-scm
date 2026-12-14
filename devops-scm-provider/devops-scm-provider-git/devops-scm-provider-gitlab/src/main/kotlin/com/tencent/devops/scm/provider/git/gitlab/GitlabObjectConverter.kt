@@ -88,9 +88,9 @@ object GitlabObjectConverter {
     fun convertPullRequest(
         from: GitlabMergeRequest,
         sourceProject: GitlabProject?,
-        targetProject: GitlabProject
+        targetProject: GitlabProject?
     ): PullRequest {
-        val target = convertRepository(targetProject)
+        val target = targetProject?.let(::convertRepository) ?: emptyRepository(from.targetProjectId ?: 0)
         val source = if (from.sourceProjectId == from.targetProjectId) target else sourceProject?.let(::convertRepository)
             ?: emptyRepository(from.sourceProjectId ?: 0)
         return PullRequest(
@@ -113,7 +113,11 @@ object GitlabObjectConverter {
             labels = from.labels,
             description = from.description,
             milestone = from.milestone?.let(::convertMilestone),
-            assignee = (from.assignees ?: from.assignee?.let(::listOf) ?: emptyList()).map(::convertUser)
+            assignee = (from.assignees ?: from.assignee?.let(::listOf) ?: emptyList()).map(::convertUser),
+            baseCommit = from.diffRefs?.baseSha,
+            sourceCommit = from.diffRefs?.headSha ?: from.sha,
+            targetCommit = from.diffRefs?.startSha,
+            reviewers = from.reviewers?.map(::convertUser)
         )
     }
 

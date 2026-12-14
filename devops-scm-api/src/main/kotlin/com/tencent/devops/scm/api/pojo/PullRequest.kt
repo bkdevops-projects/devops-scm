@@ -55,5 +55,11 @@ data class PullRequest(
     // 基础提交
     val baseCommit: String? = null,
     // 分配人列表
-    val assignee: List<User>? = null
+    val assignee: List<User>? = null,
+    // 源分支提交
+    val sourceCommit: String? = null,
+    // 目标分支提交
+    val targetCommit: String? = null,
+    // 评审人列表
+    val reviewers: List<User>? = null
 )

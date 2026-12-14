@@ -12,6 +12,7 @@ import com.tencent.devops.scm.api.pojo.Content
 import com.tencent.devops.scm.api.pojo.Hook
 import com.tencent.devops.scm.api.pojo.HookEvents
 import com.tencent.devops.scm.api.pojo.Milestone
+import com.tencent.devops.scm.api.pojo.PullRequest
 import com.tencent.devops.scm.api.pojo.Reference
 import com.tencent.devops.scm.api.pojo.Signature
 import com.tencent.devops.scm.api.pojo.User
@@ -20,13 +21,16 @@ import com.tencent.devops.scm.provider.git.gitee.enums.GiteeActionDesc
 import com.tencent.devops.scm.sdk.common.util.DateUtils
 import com.tencent.devops.scm.sdk.gitee.enums.GiteeCheckRunConclusion
 import com.tencent.devops.scm.sdk.gitee.enums.GiteeCheckRunStatus
+import com.tencent.devops.scm.sdk.gitee.pojo.GiteeBaseMilestone
 import com.tencent.devops.scm.sdk.gitee.pojo.GiteeBaseUser
 import com.tencent.devops.scm.sdk.gitee.pojo.GiteeBranch
 import com.tencent.devops.scm.sdk.gitee.pojo.GiteeCheckRun
 import com.tencent.devops.scm.sdk.gitee.pojo.GiteeCheckRunOutput
 import com.tencent.devops.scm.sdk.gitee.pojo.GiteeCommitCompare
 import com.tencent.devops.scm.sdk.gitee.pojo.GiteeCommitDetail
+import com.tencent.devops.scm.sdk.gitee.pojo.GiteePullRequest
 import com.tencent.devops.scm.sdk.gitee.pojo.GiteePullRequestDiff
+import com.tencent.devops.scm.sdk.gitee.pojo.GiteePullRequestRef
 import com.tencent.devops.scm.sdk.gitee.pojo.GiteeRepositoryDetail
 import com.tencent.devops.scm.sdk.gitee.pojo.GiteeTag
 import com.tencent.devops.scm.sdk.gitee.pojo.GiteeTagDetail
@@ -143,6 +147,66 @@ object GiteeObjectConverter {
             }
         )
     }
+
+    fun convertMilestone(milestone: GiteeBaseMilestone) = with(milestone) {
+        Milestone(
+            id = id?.toInt() ?: 0,
+            title = title ?: "",
+            description = description,
+            state = state,
+            iid = number?.toInt(),
+            dueDate = dueOn?.let {
+                try {
+                    DateUtils.convertDateToLocalDateTime(
+                        SimpleDateFormat(DateFormatConstants.YYYY_MM_DD).parse(it)
+                    )
+                } catch (e: ParseException) {
+                    null
+                }
+            }
+        )
+    }
+
+    /*========================================pull request====================================================*/
+    /**
+     * 通过API获取的PR不包含完整的仓库信息, 仓库信息以webhook为准
+     */
+    fun convertPullRequest(from: GiteePullRequest) = with(from) {
+        PullRequest(
+            id = id ?: 0,
+            number = number?.toInt() ?: 0,
+            title = title ?: "",
+            body = body ?: "",
+            link = htmlUrl ?: "",
+            sha = head?.sha,
+            sourceRepo = convertPullRequestRepo(head),
+            targetRepo = convertPullRequestRepo(base),
+            targetRef = Reference(base?.ref ?: "", base?.sha ?: ""),
+            sourceRef = Reference(head?.ref ?: "", head?.sha ?: ""),
+            closed = state == "closed",
+            merged = state == "merged",
+            author = user?.let { convertUser(it) },
+            created = createdAt?.let { DateUtils.convertDateToLocalDateTime(it) },
+            updated = updatedAt?.let { DateUtils.convertDateToLocalDateTime(it) },
+            labels = labels?.filterNotNull()?.map { it.name }?.distinct(),
+            description = body,
+            milestone = milestone?.let { convertMilestone(it) },
+            baseCommit = base?.sha,
+            assignee = assignees?.map { convertUser(it) },
+            sourceCommit = head?.sha,
+            targetCommit = base?.sha
+        )
+    }
+
+    private fun convertPullRequestRepo(ref: GiteePullRequestRef?) = GitScmServerRepository(
+        id = ref?.repo?.id ?: 0,
+        group = "",
+        name = "",
+        fullName = "",
+        httpUrl = "",
+        sshUrl = "",
+        webUrl = ""
+    )
 
     fun convertChange(diff: GiteePullRequestDiff) = with(diff) {
         Change(

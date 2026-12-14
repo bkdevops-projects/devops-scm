@@ -3,7 +3,7 @@ package com.tencent.devops.scm.api.pojo.webhook
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
-import com.tencent.devops.scm.api.pojo.ScmI18Variable
+import com.tencent.devops.scm.api.enums.ScmEventType
 import com.tencent.devops.scm.api.pojo.repository.ScmServerRepository
 import com.tencent.devops.scm.api.pojo.webhook.git.CommitCommentHook
 import com.tencent.devops.scm.api.pojo.webhook.git.GitPushHook
@@ -43,20 +43,19 @@ interface Webhook {
     val userName: String
 
     /**
-     * 获取事件类型
+     * 获取事件类型, 各平台自己的事件类型
      */
     val eventType: String
 
     /**
-     * 获取事件描述
+     * 获取系统事件类型, 与平台无关的统一事件类型
      */
-    @get:JsonIgnore
-    val eventDesc: ScmI18Variable
+    val systemEventType: ScmEventType
 
     /**
-     * 获取webhook事件输出的参数
+     * 扩展属性, 平台特有且通用模型无法表达的信息, 由解析器和增强器补充
      */
-    fun outputs(): Map<String, Any>
+    val extras: MutableMap<String, Any>
 
     /**
      * 是否跳过当前事件

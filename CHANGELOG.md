@@ -83,3 +83,8 @@
 ## 2026-08-25
 ### 修复
 - feat: 支持gitlab代码源 [链接](https://github.com/bkdevops-projects/devops-scm/issues/57)
+
+# v1.3.0
+## 2026-12-14
+### 优化
+- perf: webhook 模型去掉事件描述和输出变量，增强器改为获取增量数据 #61 [链接](https://github.com/bkdevops-projects/devops-scm/issues/61)

@@ -17,6 +17,9 @@ class WebhookParserManager(
 
     fun parse(providerCode: String, request: HookRequest): Webhook? = parser(providerCode).parse(request)
 
+    fun parse(providerCode: String, request: HookRequest, secretProvider: (String) -> String?): Webhook? =
+        parser(providerCode).parse(request, secretProvider)
+
     fun verify(providerCode: String, request: HookRequest, secretToken: String?): Boolean =
         parser(providerCode).verify(request, secretToken)
 }

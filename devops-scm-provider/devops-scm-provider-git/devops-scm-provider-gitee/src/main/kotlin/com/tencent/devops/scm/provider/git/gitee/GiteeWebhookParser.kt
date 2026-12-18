@@ -4,6 +4,7 @@ import com.tencent.devops.scm.api.WebhookParser
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_MR_ACTION
 import com.tencent.devops.scm.api.enums.EventAction
 import com.tencent.devops.scm.api.enums.EventAction.OPEN
+import com.tencent.devops.scm.api.exception.WebhookVerifyException
 import com.tencent.devops.scm.api.pojo.Commit
 import com.tencent.devops.scm.api.pojo.HookRequest
 import com.tencent.devops.scm.api.pojo.PullRequest
@@ -16,6 +17,8 @@ import com.tencent.devops.scm.sdk.common.util.DateUtils
 import com.tencent.devops.scm.sdk.common.util.ScmJsonUtil
 import com.tencent.devops.scm.sdk.gitee.pojo.webhook.GiteePullRequestHook
 import com.tencent.devops.scm.sdk.gitee.pojo.webhook.GiteePushHook
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import kotlin.Pair
 
 class GiteeWebhookParser : WebhookParser {
@@ -28,15 +31,32 @@ class GiteeWebhookParser : WebhookParser {
         )
     }
 
-    override fun verify(request: HookRequest, secretToken: String?) = true
+    override fun verify(request: HookRequest, secretToken: String?): Boolean {
+        if (secretToken.isNullOrBlank()) return false
+        val supplied = request.headerValue("X-Gitee-Token") ?: return false
+        return MessageDigest.isEqual(
+            secretToken.toByteArray(StandardCharsets.UTF_8),
+            supplied.toByteArray(StandardCharsets.UTF_8)
+        )
+    }
 
     override fun parse(request: HookRequest): Webhook? {
-        val eventType = request.headers?.get("X-Gitee-Event")
+        val eventType = request.headerValue("X-Gitee-Event")
         return when (eventType) {
             "Push Hook" -> parsePushHook(request.body)
             "Merge Request Hook" -> parsePullRequestHook(request.body)
             else -> null
         }
+    }
+
+    override fun parse(request: HookRequest, secretProvider: (String) -> String?): Webhook? {
+        val webhook = parse(request) ?: return null
+        val repoId = webhook.repository().id
+        if (repoId !is Long || repoId <= 0) throw WebhookVerifyException("Missing Gitee repository ID")
+        val secret = secretProvider(repoId.toString())
+        if (secret.isNullOrBlank()) throw WebhookVerifyException("Webhook secret is missing")
+        if (!verify(request, secret)) throw WebhookVerifyException("Webhook token verification failed")
+        return webhook
     }
 
     private fun parsePushHook(body: String): GitPushHook {

@@ -9,6 +9,7 @@ import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_BEFORE
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_TAG_MESSAGE
 import com.tencent.devops.scm.api.enums.EventAction
 import com.tencent.devops.scm.api.enums.ReviewState
+import com.tencent.devops.scm.api.exception.WebhookVerifyException
 import com.tencent.devops.scm.api.pojo.Commit
 import com.tencent.devops.scm.api.pojo.HookRequest
 import com.tencent.devops.scm.api.pojo.Reference
@@ -56,7 +57,7 @@ class BkCodeWebhookParser : WebhookParser {
 
     override fun parse(request: HookRequest): Webhook? {
         logger.info("try to parse BkCode webhook")
-        return when (fromValue(request.headers?.get("x-bkcode-event") ?: "")) {
+        return when (fromValue(request.headerValue("x-bkcode-event") ?: "")) {
             PUSH -> parsePushHook(request.body)
             TAG_PUSH -> parseTagHook(request.body)
             MERGE_REQUEST -> parsePullRequestHook(request.body)
@@ -66,11 +67,20 @@ class BkCodeWebhookParser : WebhookParser {
         }
     }
 
+    override fun parse(request: HookRequest, secretProvider: (String) -> String?): Webhook? {
+        val webhook = parse(request) ?: return null
+        val repoId = webhook.repository().id
+        if (repoId !is Long || repoId <= 0) throw WebhookVerifyException("Missing BKCode repository ID")
+        val secret = secretProvider(repoId.toString())
+        if (!verify(request, secret)) throw WebhookVerifyException("Webhook signature verification failed")
+        return webhook
+    }
+
     override fun verify(request: HookRequest, secretToken: String?): Boolean {
         if (secretToken.isNullOrEmpty()) {
             return true
         }
-        val signature = request.headers?.get(SIGNATURE_HEADER)
+        val signature = request.headerValue(SIGNATURE_HEADER)
         if (signature.isNullOrBlank()) {
             logger.warn("BkCode webhook signature is empty")
             return false

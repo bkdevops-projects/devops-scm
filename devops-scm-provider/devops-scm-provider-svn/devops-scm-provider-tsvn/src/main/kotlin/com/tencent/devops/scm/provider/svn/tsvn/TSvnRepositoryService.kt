@@ -45,7 +45,8 @@ class TSvnRepositoryService(private val apiFactory: TSvnApiFactory) : Repository
             val webhookApi = tSvnApi.webhookApi
             val projectApiHook = webhookApi.addHook(
                 repo.projectIdOrPath,
-                convertFromHookInput(input)
+                convertFromHookInput(input),
+                input.secret
             )
             TSvnObjectConverter.convertHook(projectApiHook)
         }

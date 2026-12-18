@@ -7,5 +7,7 @@ import com.tencent.devops.scm.api.enums.WebhookSecretType
  */
 data class WebhookProperties(
     // webhook 鉴权类型
-    var secretType: WebhookSecretType? = null
+    var secretType: WebhookSecretType? = null,
+    // APP 模式由代码源管理的密文，解析器通过 secretProvider 获取解密结果。
+    var encryptedSecret: String? = null
 )

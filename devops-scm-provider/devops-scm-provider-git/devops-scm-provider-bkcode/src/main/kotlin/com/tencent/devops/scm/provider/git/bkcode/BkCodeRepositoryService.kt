@@ -119,13 +119,10 @@ class BkCodeRepositoryService(private val apiFactory: BkCodeApiFactory) : Reposi
         // bkcode添加hook时，需校验[同名]/[同url]是否存在，若存在则直接修改，反之直接添加
         return BkCodeApiTemplate.execute(repository, apiFactory) { repo, bkCodeApi ->
             val hook = bkCodeApi.projectApi.getHooks(repo.projectIdOrPath).records?.find {
-                input.url == it.url || input.name == it.name
+                input.url == it.url || (input.secret == null && input.name == it.name)
             }?.let {
                 // 已存在hook，则直接修改
-                logger.info(
-                    "The hook [$it] already exists; " +
-                            "attempting to integrate the input[$bkCodeProjectHook] with the existing hook"
-                )
+                logger.info("Merging webhook events, hookId={}", it.id)
                 val existsEvents = it.events ?: listOf()
                 if (existsEvents.containsAll(bkCodeProjectHook.events.toList())) {
                     it
@@ -136,7 +133,7 @@ class BkCodeRepositoryService(private val apiFactory: BkCodeApiFactory) : Reposi
                         BkCodeProjectHookInput.builder()
                                 .name(it.name)
                                 .url(it.url)
-                                .token(it.token ?: "")
+                                .token(input.secret ?: it.token ?: "")
                                 .sslVerificationEnabled(it.isSslVerificationEnabled)
                                 .events(existsEvents.plus(bkCodeProjectHook.events).toTypedArray())
                                 .branchPattern(it.branchPattern)

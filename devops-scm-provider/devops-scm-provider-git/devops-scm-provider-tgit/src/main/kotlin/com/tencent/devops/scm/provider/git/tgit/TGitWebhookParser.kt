@@ -25,6 +25,7 @@ import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_TAG_ME
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_START_WEBHOOK_USER_ID
 import com.tencent.devops.scm.api.enums.EventAction
 import com.tencent.devops.scm.api.enums.ReviewState
+import com.tencent.devops.scm.api.exception.WebhookVerifyException
 import com.tencent.devops.scm.api.pojo.Change
 import com.tencent.devops.scm.api.pojo.Commit
 import com.tencent.devops.scm.api.pojo.HookRequest
@@ -58,6 +59,8 @@ import com.tencent.devops.scm.sdk.tgit.pojo.webhook.TGitReviewEvent
 import com.tencent.devops.scm.sdk.tgit.pojo.webhook.TGitTagPushEvent
 import com.tencent.devops.scm.sdk.tgit.util.TGitJsonUtil
 import org.slf4j.LoggerFactory
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 
 /**
  * TGit Webhook 解析器实现类
@@ -66,7 +69,7 @@ class TGitWebhookParser : WebhookParser {
 
     override fun parse(request: HookRequest): Webhook? {
         logger.info("try to parse tgit webhook")
-        return when (request.headers?.get("X-Event")) {
+        return when (request.headerValue("X-Event")) {
             "Push Hook" -> parsePushHook(request.body)
             "Tag Push Hook" -> parseTagHook(request.body)
             "Merge Request Hook" -> parsePullRequestHook(request.body)
@@ -77,8 +80,22 @@ class TGitWebhookParser : WebhookParser {
         }
     }
 
+    override fun parse(request: HookRequest, secretProvider: (String) -> String?): Webhook? {
+        val webhook = parse(request) ?: return null
+        val projectId = webhook.repository().id
+        if (projectId !is Long || projectId <= 0) throw WebhookVerifyException("Missing TGit project ID")
+        val secret = secretProvider(projectId.toString())
+        if (!verify(request, secret)) throw WebhookVerifyException("Webhook token verification failed")
+        return webhook
+    }
+
     override fun verify(request: HookRequest, secretToken: String?): Boolean {
-        return secretToken.isNullOrEmpty() || secretToken == request.headers?.get("X-Token")
+        if (secretToken.isNullOrEmpty()) return true
+        val supplied = request.headerValue("X-Token") ?: return false
+        return MessageDigest.isEqual(
+            secretToken.toByteArray(StandardCharsets.UTF_8),
+            supplied.toByteArray(StandardCharsets.UTF_8)
+        )
     }
 
     private fun parsePushHook(body: String): GitPushHook {

@@ -10,6 +10,7 @@ import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_COMMIT
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_GIT_EVENT_URL
 import com.tencent.devops.scm.api.constant.WebhookOutputCode.PIPELINE_WEBHOOK_COMMIT_MESSAGE
 import com.tencent.devops.scm.api.enums.EventAction
+import com.tencent.devops.scm.api.exception.WebhookVerifyException
 import com.tencent.devops.scm.api.pojo.Change
 import com.tencent.devops.scm.api.pojo.Comment
 import com.tencent.devops.scm.api.pojo.Commit
@@ -64,6 +65,16 @@ class GitlabWebhookParser : WebhookParser {
                 else -> null
             }
         }.getOrNull()
+    }
+
+    override fun parse(request: HookRequest, secretProvider: (String) -> String?): Webhook? {
+        val webhook = parse(request) ?: return null
+        val projectId = webhook.repository().id
+        if (projectId !is Long || projectId <= 0) throw WebhookVerifyException("Missing GitLab project ID")
+        val secret = secretProvider(projectId.toString())
+        if (secret.isNullOrBlank()) throw WebhookVerifyException("Webhook secret is missing")
+        if (!verify(request, secret)) throw WebhookVerifyException("Webhook token verification failed")
+        return webhook
     }
 
     override fun verify(request: HookRequest, secretToken: String?): Boolean {

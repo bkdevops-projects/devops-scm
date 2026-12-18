@@ -1,5 +1,6 @@
 package com.tencent.devops.scm.api
 
+import com.tencent.devops.scm.api.exception.WebhookVerifyException
 import com.tencent.devops.scm.api.pojo.HookRequest
 import com.tencent.devops.scm.api.pojo.webhook.Webhook
 
@@ -13,6 +14,12 @@ interface WebhookParser {
      * @return 解析后的webhook信息
      */
     fun parse(request: HookRequest): Webhook?
+
+    /**
+     * 各平台解析事件后按仓库标识获取密钥并校验，不支持的事件返回 null。
+     * @throws WebhookVerifyException 必需的密钥缺失或校验失败
+     */
+    fun parse(request: HookRequest, secretProvider: (externalId: String) -> String?): Webhook?
 
     /**
      * 验证webhook合法性

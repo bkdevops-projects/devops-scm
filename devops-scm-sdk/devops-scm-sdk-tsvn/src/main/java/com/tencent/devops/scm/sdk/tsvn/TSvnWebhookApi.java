@@ -44,6 +44,10 @@ public class TSvnWebhookApi extends AbstractTSvnApi {
             Object projectIdOrPath,
             TSvnWebHookConfig config
     ) {
+        return addHook(projectIdOrPath, config, null);
+    }
+
+    public TSvnWebHookConfig addHook(Object projectIdOrPath, TSvnWebHookConfig config, String token) {
         String repoId = getProjectIdOrPath(projectIdOrPath);
         return tSvnApi.createRequest()
                 .method(ScmHttpMethod.POST)
@@ -55,6 +59,7 @@ public class TSvnWebhookApi extends AbstractTSvnApi {
                 )
                 .withRepoId(repoId)
                 .with("url", config.getUrl())
+                .with("token", token)
                 .with("path", config.getPath())
                 .with("svn_pre_commit_events", config.getSvnPreCommitEvents())
                 .with("svn_post_commit_events", config.getSvnPostCommitEvents())
